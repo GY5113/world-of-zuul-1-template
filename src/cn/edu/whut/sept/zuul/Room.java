@@ -3,42 +3,88 @@ package cn.edu.whut.sept.zuul;
 import java.util.Set;
 import java.util.HashMap;
 
+/**
+ * 表示迷宫中的一个房间。
+ * <p>
+ * 房间保存一段文字描述，以及“方向 → 相邻房间”的出口映射。
+ * 玩家通过 {@link #getExit(String)} 查询某个方向的出口，
+ * 由 Game 据此决定是否移动当前房间。
+ * </p>
+ *
+ * @author Michael Kölling and David J. Barnes
+ * @version 1.0
+ */
 public class Room
 {
+     /** 房间的简短描述，例如 "in a lecture theater"。 */
     private String description;
+     /** 方向名称到相邻房间的映射；没有门的方向不在表中。 */
     private HashMap<String, Room> exits;
 
+    /**
+     * 创建一个没有任何出口的房间。
+     *
+     * @param description 房间的文字描述
+     */
     public Room(String description)
     {
         this.description = description;
         exits = new HashMap<>();
     }
 
+     /**
+     * 设置某个方向的出口，连接到相邻房间。
+     *
+     * @param direction 出口方向名称，例如 east、west
+     * @param neighbor  该方向连通的房间对象
+     */
     public void setExit(String direction, Room neighbor)
     {
         exits.put(direction, neighbor);
     }
 
+     /**
+     * 返回房间的简短描述。
+     *
+     * @return 房间描述字符串
+     */
     public String getShortDescription()
     {
         return description;
     }
 
+     /**
+     * 返回房间的完整描述，包含房间说明和所有出口方向。
+     *
+     * @return 形如 "You are ... .\nExits: ..." 的多行字符串
+     */
     public String getLongDescription()
     {
         return "You are " + description + ".\n" + getExitString();
     }
 
+     /**
+     * 生成出口方向的列表字符串。
+     *
+     * @return 以 "Exits:" 开头、后接各方向名称的字符串
+     */
     private String getExitString()
     {
         String returnString = "Exits:";
         Set<String> keys = exits.keySet();
+        // HashMap 的迭代顺序不保证稳定，输出顺序可能随实现变化
         for(String exit : keys) {
             returnString += " " + exit;
         }
         return returnString;
     }
 
+      /**
+     * 查询指定方向的出口房间。
+     *
+     * @param direction 出口方向名称
+     * @return 该方向连通的房间；若该方向没有出口则返回 null
+     */
     public Room getExit(String direction)
     {
         return exits.get(direction);

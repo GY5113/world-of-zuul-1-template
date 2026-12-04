@@ -232,3 +232,125 @@ else if (commandWord.equals("quit")) {
 2. **违反单一职责原则**：`Game` 既负责迷宫装配、主循环、当前房间状态，又负责所有命令的具体处理逻辑，职责过多。
 3. **高耦合**：命令词字符串散落在 `CommandWords.validCommands` 和 `Game.processCommand()` 两处，新增命令必须同步修改两个文件，容易遗漏。
 4. **不利于测试**：命令处理逻辑只能通过与 `Game` 完整实例交互来验证，难以独立测试单个命令。
+
+### 4.2 解决思路：命令模式 + 注册表
+
+采用命令模式（Command Pattern）把每条命令的处理逻辑封装成独立对象：
+
+- 定义接口 `CommandAction`，统一方法签名为 `boolean execute(Game game, Command command)`，返回 `true` 表示请求结束游戏。
+- 为 `help`、`go`、`quit` 分别建立实现类 `HelpAction`、`GoAction`、`QuitAction`。
+- `Game` 持有一个 `Map<String, CommandAction> actions` 注册表，在构造函数中把命令词映射到对应动作对象。
+- `processCommand()` 简化为一次查表：先判断是否为未知命令，再调用 `actions.get(commandWord).execute(this, command)`。
+
+重构后，新增命令只需两步：在 `CommandWords.validCommands` 中加入命令词，在 `Game` 构造函数中注册一个 `CommandAction` 实现。`Game.processCommand()` 本身不再改动。
+
+### 4.3 重构前的回归基线
+
+按第 2 节的 8 条命令序列记录原始输出。重构后以相同输入重跑，要求输出逐字一致。这是教材第 7 章强调的做法：重构前先建立回归测试集。
+
+### 4.4 重构实现
+
+新增 4 个源文件，修改 1 个源文件：
+
+| 文件 | 变化 | 说明 |
+|---|---|---|
+| `CommandAction.java` | 新增 | 命令动作接口，声明 `execute(Game, Command)` |
+| `HelpAction.java` | 新增 | 实现 help 命令，调用 `game.printHelp()`，返回 false |
+| `GoAction.java` | 新增 | 实现 go 命令，调用 `game.goRoom(command)`，返回 false |
+| `QuitAction.java` | 新增 | 实现 quit 命令，返回 `game.quit(command)` |
+| `Game.java` | 修改 | 增加 `actions` 注册表；`processCommand()` 改为查表分派；`printHelp()`/`goRoom()`/`quit()` 由 `private` 改为包级可见，供动作对象调用，但字段仍保持私有 |
+
+`Game` 构造函数中的注册表初始化：
+
+```java
+actions = new HashMap<>();
+actions.put("help", new HelpAction());
+actions.put("go", new GoAction());
+actions.put("quit", new QuitAction());
+```
+
+重构后的 `processCommand()`：
+
+```java
+private boolean processCommand(Command command)
+{
+    if(command.isUnknown()) {
+        System.out.println("I don't know what you mean...");
+        return false;
+    }
+    CommandAction action = actions.get(command.getCommandWord());
+    if(action == null) {
+        // Parser 已校验命令词，理论上不会走到这里
+        return false;
+    }
+    return action.execute(this, command);
+}
+```
+
+### 4.5 重构后的类图
+
+```mermaid
+classDiagram
+    class CommandAction {
+        <<interface>>
+        +execute(Game, Command) boolean
+    }
+    class HelpAction {
+        +execute(Game, Command) boolean
+    }
+    class GoAction {
+        +execute(Game, Command) boolean
+    }
+    class QuitAction {
+        +execute(Game, Command) boolean
+    }
+    class Game {
+        -Map~String,CommandAction~ actions
+        -processCommand(Command)
+        +play()
+    }
+    CommandAction <|.. HelpAction
+    CommandAction <|.. GoAction
+    CommandAction <|.. QuitAction
+    Game o-- CommandAction : 注册表持有
+    Game ..> HelpAction : 创建并注册
+    Game ..> GoAction : 创建并注册
+    Game ..> QuitAction : 创建并注册
+```
+
+与第 1.2 节原始类图相比，`Game` 不再直接承担命令分派职责，命令处理逻辑被分散到实现同一接口的多个类中。新增命令时只需增加实现类并注册，无需修改 `processCommand()`。
+
+### 4.6 测试与回归结果
+
+编译与运行命令：
+
+```powershell
+javac -encoding UTF-8 -d out src/cn/edu/whut/sept/zuul/*.java
+java -cp out cn.edu.whut.sept.zuul.Main
+```
+
+以与第 2 节相同的 8 条命令重跑，结果如下：
+
+| 序号 | 输入 | 输出 | 与基线一致 |
+|---|---|---|---|
+| 1 | `help` | 帮助信息与 `go  quit  help` | 是 |
+| 2 | `go east` | You are in a lecture theater. / Exits: west | 是 |
+| 3 | `go west` | You are outside the main entrance of the university. / Exits: east south west | 是 |
+| 4 | `go north` | There is no door! | 是 |
+| 5 | `go` | Go where? | 是 |
+| 6 | `quit now` | Quit what? | 是 |
+| 7 | `xyz` | I don't know what you mean... | 是 |
+| 8 | `quit` | Thank you for playing.  Good bye. | 是 |
+
+另外执行 `javadoc -encoding UTF-8 -charset UTF-8 -d out/doc src/cn/edu/whut/sept/zuul/*.java`，新增的 4 个类文档均正常生成，无错误。
+
+结论：重构未改变任何外部可观察行为，回归测试通过；命令处理已模块化，新增命令的成本从"修改 `Game` 的 if 链 + 命令词表两处"降低为"增加实现类 + 注册 + 命令词表三处，但 `Game` 的核心分派逻辑保持稳定"。
+
+### 4.7 本阶段Git记录
+
+```bash
+git add -A
+git commit -m "refactor: 用命令模式替换processCommand的if-else分派"
+git push origin master
+git status
+```

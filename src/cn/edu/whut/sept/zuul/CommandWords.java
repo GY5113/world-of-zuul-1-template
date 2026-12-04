@@ -14,7 +14,7 @@ public class CommandWords
 {
      /** 游戏当前支持的命令词列表。 */
     private static final String[] validCommands = {
-            "go", "quit", "help"
+            "go", "quit", "help", "look"
     };
 
      /**

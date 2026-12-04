@@ -34,6 +34,8 @@ public class Game
         actions.put("help", new HelpAction());
         actions.put("go", new GoAction());
         actions.put("quit", new QuitAction());
+        actions.put("look", new LookAction());
+
     }
 
     /**
@@ -65,6 +67,13 @@ public class Game
         office.setExit("west", lab);
 
         currentRoom = outside;  // start game outside
+        // place some items in rooms
+        outside.addItem(new Item("map", "a folded campus map", 1));
+        theater.addItem(new Item("ticket", "a lecture ticket", 1));
+        pub.addItem(new Item("mug", "a coffee mug", 2));
+        lab.addItem(new Item("laptop", "a heavy laptop", 6));
+        office.addItem(new Item("key", "an office key", 1));
+
     }
 
     /**
@@ -131,6 +140,15 @@ public class Game
         System.out.println();
         System.out.println("Your command words are:");
         parser.showCommands();
+    }
+
+    /**
+     * 执行look指令，打印当前房间信息及房间内的所有物件.
+     */
+    void showLook()
+    {
+        System.out.println(currentRoom.getLongDescription());
+        System.out.println(currentRoom.getItemList());
     }
 
     /**

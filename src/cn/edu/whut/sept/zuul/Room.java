@@ -2,6 +2,8 @@ package cn.edu.whut.sept.zuul;
 
 import java.util.Set;
 import java.util.HashMap;
+import java.util.List;
+import java.util.ArrayList;
 
 /**
  * 表示迷宫中的一个房间。
@@ -16,10 +18,12 @@ import java.util.HashMap;
  */
 public class Room
 {
-     /** 房间的简短描述，例如 "in a lecture theater"。 */
+    /** 房间的简短描述，例如 "in a lecture theater"。 */
     private String description;
-     /** 方向名称到相邻房间的映射；没有门的方向不在表中。 */
+    /** 方向名称到相邻房间的映射；没有门的方向不在表中。 */
     private HashMap<String, Room> exits;
+    /** 房间内的物件列表。 */
+    private List<Item> items;
 
     /**
      * 创建一个没有任何出口的房间。
@@ -30,9 +34,10 @@ public class Room
     {
         this.description = description;
         exits = new HashMap<>();
+        items = new ArrayList<>();
     }
 
-     /**
+    /**
      * 设置某个方向的出口，连接到相邻房间。
      *
      * @param direction 出口方向名称，例如 east、west
@@ -43,7 +48,7 @@ public class Room
         exits.put(direction, neighbor);
     }
 
-     /**
+    /**
      * 返回房间的简短描述。
      *
      * @return 房间描述字符串
@@ -53,7 +58,7 @@ public class Room
         return description;
     }
 
-     /**
+    /**
      * 返回房间的完整描述，包含房间说明和所有出口方向。
      *
      * @return 形如 "You are ... .\nExits: ..." 的多行字符串
@@ -63,7 +68,7 @@ public class Room
         return "You are " + description + ".\n" + getExitString();
     }
 
-     /**
+    /**
      * 生成出口方向的列表字符串。
      *
      * @return 以 "Exits:" 开头、后接各方向名称的字符串
@@ -79,7 +84,7 @@ public class Room
         return returnString;
     }
 
-      /**
+    /**
      * 查询指定方向的出口房间。
      *
      * @param direction 出口方向名称
@@ -89,6 +94,54 @@ public class Room
     {
         return exits.get(direction);
     }
+
+    /**
+     * 向房间中添加一个物件。
+     *
+     * @param item 待添加的物件
+     */
+    public void addItem(Item item)
+    {
+        items.add(item);
+    }
+
+    /**
+     * @return 房间内所有物件的列表
+     */
+    public List<Item> getItems()
+    {
+        return items;
+    }
+
+    /**
+     * 生成房间内所有物件的清单字符串。
+     *
+     * @return 物件清单字符串
+     */
+    public String getItemList()
+    {
+        if(items.isEmpty()) {
+            return "There are no items here.";
+        }
+        StringBuilder sb = new StringBuilder("Items here:");
+        for(Item item : items) {
+            sb.append("\n  ").append(item.getName())
+              .append(" - ").append(item.getDescription())
+              .append(" (weight: ").append(item.getWeight()).append(")");
+        }
+        sb.append("\nTotal weight: ").append(getTotalWeight());
+        return sb.toString();
+    }
+
+    /**
+     * @return 房间内所有物件的重量之和
+     */
+    public int getTotalWeight()
+    {
+        int total = 0;
+        for(Item item : items) {
+            total += item.getWeight();
+        }
+        return total;
+    }
 }
-
-

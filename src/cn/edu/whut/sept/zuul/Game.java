@@ -13,18 +13,27 @@
  */
 package cn.edu.whut.sept.zuul;
 
+import java.util.HashMap;
+import java.util.Map;
+
 public class Game
 {
     private Parser parser;
     private Room currentRoom;
+    /** 命令词到命令动作对象的注册表。 */
+    private Map<String, CommandAction> actions;
 
     /**
-     * 创建游戏并初始化内部数据和解析器.
+     * 创建游戏并初始化内部数据、解析器与命令注册表.
      */
     public Game()
     {
         createRooms();
         parser = new Parser();
+        actions = new HashMap<>();
+        actions.put("help", new HelpAction());
+        actions.put("go", new GoAction());
+        actions.put("quit", new QuitAction());
     }
 
     /**
@@ -90,31 +99,23 @@ public class Game
     }
 
     /**
-     * 执行用户输入的游戏指令.
+     * 执行用户输入的游戏指令：先识别未知命令，再从注册表查找动作并执行.
      * @param command 待处理的游戏指令，由解析器从用户输入内容生成.
      * @return 如果执行的是游戏结束指令，则返回true，否则返回false.
      */
     private boolean processCommand(Command command)
     {
-        boolean wantToQuit = false;
-
         if(command.isUnknown()) {
             System.out.println("I don't know what you mean...");
             return false;
         }
 
-        String commandWord = command.getCommandWord();
-        if (commandWord.equals("help")) {
-            printHelp();
+        CommandAction action = actions.get(command.getCommandWord());
+        if(action == null) {
+            // Parser 已校验命令词，理论上不会走到这里
+            return false;
         }
-        else if (commandWord.equals("go")) {
-            goRoom(command);
-        }
-        else if (commandWord.equals("quit")) {
-            wantToQuit = quit(command);
-        }
-        // else command not recognised.
-        return wantToQuit;
+        return action.execute(this, command);
     }
 
     // implementations of user commands:
@@ -123,7 +124,7 @@ public class Game
      * 执行help指令，在终端打印游戏帮助信息.
      * 此处会输出游戏中用户可以输入的命令列表
      */
-    private void printHelp()
+    void printHelp()
     {
         System.out.println("You are lost. You are alone. You wander");
         System.out.println("around at the university.");
@@ -135,8 +136,9 @@ public class Game
     /**
      * 执行go指令，向房间的指定方向出口移动，如果该出口连接了另一个房间，则会进入该房间，
      * 否则打印输出错误提示信息.
+     * @param command 携带方向参数的 go 命令
      */
-    private void goRoom(Command command)
+    void goRoom(Command command)
     {
         if(!command.hasSecondWord()) {
             // if there is no second word, we don't know where to go...
@@ -160,9 +162,10 @@ public class Game
 
     /**
      * 执行Quit指令，用户退出游戏。如果用户在命令中输入了其他参数，则进一步询问用户是否真的退出.
+     * @param command 可能带有第二个词的 quit 命令
      * @return 如果游戏需要退出则返回true，否则返回false.
      */
-    private boolean quit(Command command)
+    boolean quit(Command command)
     {
         if(command.hasSecondWord()) {
             System.out.println("Quit what?");

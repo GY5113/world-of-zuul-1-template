@@ -206,3 +206,29 @@ git commit -m "docs: 按javadoc规范补全全部源码注释"
 git push origin master
 git status
 ```
+
+## 四. 设计缺陷分析与命令分派重构
+
+### 4.1 现有设计的问题
+
+原始 `Game.processCommand()` 通过字符串比较逐条分派命令：
+
+```java
+String commandWord = command.getCommandWord();
+if (commandWord.equals("help")) {
+    printHelp();
+}
+else if (commandWord.equals("go")) {
+    goRoom(command);
+}
+else if (commandWord.equals("quit")) {
+    wantToQuit = quit(command);
+}
+```
+
+存在以下缺陷：
+
+1. **违反开闭原则**：每增加一条命令，都要修改 `Game` 的这个方法，在 if 链中增加一个分支。修改越频繁，方法越臃肿，出错概率越高。
+2. **违反单一职责原则**：`Game` 既负责迷宫装配、主循环、当前房间状态，又负责所有命令的具体处理逻辑，职责过多。
+3. **高耦合**：命令词字符串散落在 `CommandWords.validCommands` 和 `Game.processCommand()` 两处，新增命令必须同步修改两个文件，容易遗漏。
+4. **不利于测试**：命令处理逻辑只能通过与 `Game` 完整实例交互来验证，难以独立测试单个命令。

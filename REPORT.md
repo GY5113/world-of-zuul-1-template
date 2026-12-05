@@ -596,6 +596,134 @@ Total weight: 1 / 5
 
 **回归结论**：原有 8 条基线命令输出保持不变；背包拾取、物品清单、负重上限均验证通过。
 
+### 5.4.1 git提交记录
+
+```bash
+git add -A
+git commit -m "feat: 增加Player类与背包命令"
+git push origin master
+```
+
+### 5.5 网络多人模式与玩家登录
+
+**需求**：扩充游戏架构，支持网络多人游戏，具备玩家登录功能。
+
+**实现**：采用 C/S 架构与多线程，新建三个独立文件，不改动单机版代码（保证原有回归基线不受影响）。
+
+| 文件 | 变化 |
+|---|---|
+| `ZuulServer.java` | 新增，监听 12345 端口；创建共享迷宫；每接受一个连接启动一个 `ClientHandler` 线程；维护在线玩家表 |
+| `ClientHandler.java` | 新增，处理登录（用户名，重名自动加后缀）、命令解析与执行；每个玩家独立 `Player` 与回退栈；用服务器锁保护共享状态 |
+| `ZuulClient.java` | 新增，连接服务器、登录、收发命令；用 `<<END>>` 标记判断一次响应结束 |
+
+**命令集**：`help`、`go <方向>`、`look`、`items`、`take <物品>`、`drop [物品]`、`back`、`who`、`quit`。其中 `who` 用于查看在线玩家及其所在房间，体现多人特性。
+
+**关键代码**：
+
+```java
+// ZuulServer：接受连接，每客户端一个线程
+while (true) {
+    Socket socket = listener.accept();
+    new Thread(new ClientHandler(socket, server)).start();
+}
+
+// ClientHandler：登录并登记玩家
+player = new Player(name, server.getStartRoom());
+server.getPlayers().put(name, player);
+
+// ClientHandler：共享状态加锁保护
+synchronized (server.getLock()) {
+    // 命令处理...
+}
+```
+
+**运行示例**：启动服务器后，开两个客户端分别以 `wd`、`zgy` 登录。
+
+客户端一（`wd`）：
+
+```
+Enter your name:
+> wd
+Welcome, wd! Type 'help' for commands.
+You are outside the main entrance of the university.
+Exits: east south west
+> go east
+You are in a lecture theater.
+Exits: west
+> look
+You are in a lecture theater.
+Exits: west
+Items here:
+  ticket - a lecture ticket (weight: 1)
+Total weight: 1
+> take ticket
+You took the ticket.
+> items
+There are no items here.
+
+You are carrying:
+  ticket - a lecture ticket (weight: 1)
+Total weight: 1 / 5
+> who
+Online players:
+  wd - in a lecture theater
+> back
+You are outside the main entrance of the university.
+Exits: east south west
+> quit
+Goodbye!
+```
+
+客户端二（`zgy`，在 `wd` 拿走物品后进入同一房间）：
+
+```
+Enter your name:
+> zgy
+Welcome, zgy! Type 'help' for commands.
+You are outside the main entrance of the university.
+Exits: east south west
+> go east
+You are in a lecture theater.
+Exits: west
+> look
+You are in a lecture theater.
+Exits: west
+There are no items here.
+> take ticket
+There is no ticket here.
+> items
+There are no items here.
+
+You are carrying nothing.
+> who
+Online players:
+  zgy - in a lecture theater
+> back
+You are outside the main entrance of the university.
+Exits: east south west
+> quit
+Goodbye!
+```
+
+**多人特性验证**：
+
+1. **共享迷宫**：`wd` 从 lecture theater 拿走 ticket 后，`zgy` 进入同一房间 `look` 显示 `There are no items here.`，说明房间对象是所有客户端共享的。
+2. **玩家状态隔离**：`wd` 的背包中有 ticket，`zgy` 的 `items` 显示 `You are carrying nothing.`，说明每个客户端拥有独立的 `Player` 对象。
+3. **在线玩家管理**：`who` 命令列出当前在线玩家及其房间；`wd` 退出后 `zgy` 的 `who` 只显示自己，说明登录/退出会动态维护在线玩家表。
+4. **独立回退栈**：两个客户端各自 `back`，互不影响。
+
+**设计说明**：网络版复用 `Room`、`Item`、`Player` 等模型类，但没有复用 `Game` 的命令打印逻辑——因为后者写死在 `System.out`，直接复用会破坏单机版行为。网络版将命令执行结果作为字符串回写客户端，所有共享状态（迷宫、在线玩家表）用同一把锁保护，避免多线程并发冲突。这与单机版形成"同一领域模型、两套交互外壳"的结构。
+
+**回归结论**：单机版 8 条基线命令输出保持不变；网络版登录、多客户端、共享迷宫与 `who` 命令验证通过。
+
+### 5.5.1 本阶段Git记录
+
+```bash
+git add -A
+git commit -m "feat: 实现网络多人模式"
+git push origin master
+```
+
 
 
 

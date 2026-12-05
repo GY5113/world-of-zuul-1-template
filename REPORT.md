@@ -529,5 +529,73 @@ git commit -m "feat: 增加随机传送房间"
 git push origin master
 ```
 
+### 5.4 Player 类与背包系统
+
+**需求**：新建独立的 Player 类表示玩家，保存姓名、当前房间与随身物品；物品总重不能超过上限；增加 take、drop、items、eat 命令；房间中随机放置 magic cookie，吃掉后提升负重能力。
+
+**实现**：
+
+| 文件 | 变化 |
+|---|---|
+| `Player.java` | 新增，封装姓名、当前房间、物品列表、负重上限（初始 5），提供 `addItem()`（超重拒绝）、`removeItem()`、`removeAllItems()`、`increaseMaxWeight()` |
+| `Room.java` | 新增 `findItem(String)`、`removeItem(String)`，支持按名称查找与取走物品 |
+| `TakeAction.java` | 新增，调用 `game.take(command)` |
+| `DropAction.java` | 新增，调用 `game.drop(command)` |
+| `ItemsAction.java` | 新增，调用 `game.showItems()` |
+| `EatAction.java` | 新增，调用 `game.eat(command)` |
+| `Game.java` | 持有 `player` 字段并注册 4 个新命令；移动/回退时同步玩家房间；`createRooms()` 随机放置 magic cookie；实现 `take()`/`drop()`/`showItems()`/`eat()` |
+| `CommandWords.java` | 合法命令表增加 `take`、`drop`、`items`、`eat` |
+
+**关键代码**：
+
+```java
+// Player.addItem()：超重拒绝
+public boolean addItem(Item item)
+{
+    if(getTotalWeight() + item.getWeight() > maxWeight) {
+        return false;
+    }
+    items.add(item);
+    return true;
+}
+
+// Game.take()：拾取并检查负重
+if(player.addItem(item)) {
+    currentRoom.removeItem(itemName);
+    System.out.println("You took the " + itemName + ".");
+}
+else {
+    System.out.println("You cannot carry that much weight.");
+}
+
+// Game.eat()：eat cookie 提升上限 5
+player.increaseMaxWeight(5);
+```
+
+**运行示例**（本次验证实际输出，magic cookie 随机落在起点）：
+
+```
+> help
+Your command words are:
+go  quit  help  look  back  take  drop  items  eat
+> take map
+You took the map.
+> items
+Items here:
+  cookie - a magic cookie (weight: 0)
+Total weight: 0
+
+You are carrying:
+  map - a folded campus map (weight: 1)
+Total weight: 1 / 5
+```
+
+**负重上限验证**：laptop 位于 lab 房间，需先 `go south` 到达后再 `take laptop`。此时背包已有 map(1)，laptop 重 6，总重 7 > 上限 5，系统输出 `You cannot carry that much weight.`，超重拒绝生效。拾取 `cookie` 后执行 `eat cookie`，上限由 5 提升到 10，再拾取 laptop 即可成功。
+
+**设计说明**：`eat cookie` 按 Parser 的两词解析规则处理——命令词为 `eat`，第二个词为 `cookie`，`EatAction` 委托 `Game.eat()` 校验第二词并消耗玩家背包中的饼干。四个新命令沿用功能三的命令模式注册表，新增命令无需改动 `processCommand()`。玩家的当前房间由 `Game` 在移动/回退时通过 `player.setCurrentRoom()` 同步，满足“玩家对象保存当前所在房间”的需求。magic cookie 用 `Random` 从四个普通房间中随机选一个放置，重玩性更强。
+
+**回归结论**：原有 8 条基线命令输出保持不变；背包拾取、物品清单、负重上限均验证通过。
+
+
 
 

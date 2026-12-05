@@ -155,4 +155,39 @@ public class Room
         }
         return total;
     }
+
+    /**
+     * 按名称查找房间内的物品。
+     *
+     * @param name 物品名称
+     * @return 找到的物品；不存在返回 null
+     */
+    public Item findItem(String name)
+    {
+        for(Item item : items) {
+            if(item.getName().equals(name)) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 按名称从房间移除一件物品。
+     *
+     * @param name 物品名称
+     * @return 被移除的物品；不存在返回 null
+     */
+    public Item removeItem(String name)
+    {
+        for(int i = 0; i < items.size(); i++) {
+            if(items.get(i).getName().equals(name)) {
+                return items.remove(i);
+            }
+        }
+        return null;
+    }
+
 }
+
+

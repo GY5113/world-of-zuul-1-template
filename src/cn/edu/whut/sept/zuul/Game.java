@@ -10,6 +10,9 @@ package cn.edu.whut.sept.zuul;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.List;
+import java.util.Random;
+
 
 import cn.edu.whut.sept.zuul.TransportRoom;
 
@@ -21,6 +24,9 @@ public class Game
     private Map<String, CommandAction> actions;
     /** 玩家进入当前房间之前所在的房间，用于 back 命令。 */
     private Room previousRoom;
+    /** 玩家对象，保存姓名、当前房间与随身物品。 */
+    private Player player;
+
 
     public Game()
     {
@@ -32,6 +38,13 @@ public class Game
         actions.put("quit", new QuitAction());
         actions.put("look", new LookAction());
         actions.put("back", new BackAction());
+        actions.put("take", new TakeAction());
+        actions.put("drop", new DropAction());
+        actions.put("items", new ItemsAction());
+        actions.put("eat", new EatAction());
+        player = new Player("Player", currentRoom);
+
+
     }
 
     /**
@@ -69,6 +82,12 @@ public class Game
         pub.addItem(new Item("mug", "a coffee mug", 2));
         lab.addItem(new Item("laptop", "a heavy laptop", 6));
         office.addItem(new Item("key", "an office key", 1));
+        // 随机在某个普通房间放置 magic cookie
+        Room[] rooms = {outside, theater, pub, lab};
+        Random random = new Random();
+        rooms[random.nextInt(rooms.length)].addItem(
+                new Item("cookie", "a magic cookie", 0));
+
     }
 
     public void play()
@@ -140,9 +159,12 @@ public class Game
         else {
             // 移动前记录上一个房间，供 back 命令回退
             previousRoom = currentRoom;
-                        // 调用 uponEntry()：普通房间返回自身，传送房间随机跳转
+            // 调用 uponEntry()：普通房间返回自身，传送房间随机跳转
             currentRoom = nextRoom.uponEntry();
  
+            // 同步玩家当前所在房间
+            player.setCurrentRoom(currentRoom);
+
             System.out.println(currentRoom.getLongDescription());
         }
     }
@@ -158,9 +180,91 @@ public class Game
             return;
         }
         currentRoom = previousRoom;
+        player.setCurrentRoom(currentRoom);
+
         // 一步回退后清空记录，避免反复来回跳
         previousRoom = null;
         System.out.println(currentRoom.getLongDescription());
+    }
+
+    /**
+     * 执行 take 命令：从当前房间拾取指定物品放入背包。
+     */
+    void take(Command command)
+    {
+        if(!command.hasSecondWord()) {
+            System.out.println("Take what?");
+            return;
+        }
+        String itemName = command.getSecondWord();
+        Item item = currentRoom.findItem(itemName);
+        if(item == null) {
+            System.out.println("There is no " + itemName + " here.");
+            return;
+        }
+        if(player.addItem(item)) {
+            currentRoom.removeItem(itemName);
+            System.out.println("You took the " + itemName + ".");
+        }
+        else {
+            System.out.println("You cannot carry that much weight.");
+        }
+    }
+
+    /**
+     * 执行 drop 命令：带参数丢弃指定物品，无参数丢弃全部。
+     */
+    void drop(Command command)
+    {
+        Room room = player.getCurrentRoom();
+        if(!command.hasSecondWord()) {
+            List<Item> dropped = player.removeAllItems();
+            if(dropped.isEmpty()) {
+                System.out.println("You are carrying nothing.");
+                return;
+            }
+            for(Item item : dropped) {
+                room.addItem(item);
+            }
+            System.out.println("You dropped all your items.");
+            return;
+        }
+        String itemName = command.getSecondWord();
+        Item item = player.removeItem(itemName);
+        if(item == null) {
+            System.out.println("You are not carrying a " + itemName + ".");
+            return;
+        }
+        room.addItem(item);
+        System.out.println("You dropped the " + itemName + ".");
+    }
+
+    /**
+     * 执行 items 命令：打印当前房间和玩家的物品清单。
+     */
+    void showItems()
+    {
+        System.out.println(currentRoom.getItemList());
+        System.out.println();
+        System.out.println(player.getItemList());
+    }
+
+    /**
+     * 执行 eat 命令：吃掉魔法饼干，提升负重上限。
+     */
+    void eat(Command command)
+    {
+        if(!command.hasSecondWord() || !command.getSecondWord().equals("cookie")) {
+            System.out.println("Eat what?");
+            return;
+        }
+        Item cookie = player.removeItem("cookie");
+        if(cookie == null) {
+            System.out.println("You have no cookie to eat.");
+            return;
+        }
+        player.increaseMaxWeight(5);
+        System.out.println("You ate the magic cookie! Your carrying capacity increased by 5.");
     }
 
     boolean quit(Command command)

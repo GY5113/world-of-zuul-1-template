@@ -10,7 +10,8 @@ public class CommandWords
 {
     /** 游戏当前支持的命令词列表。 */
     private static final String[] validCommands = {
-            "go", "quit", "help", "look", "back"
+        "go", "quit", "help", "look", "back", "take", "drop", "items", "eat"
+
     };
 
     public CommandWords()

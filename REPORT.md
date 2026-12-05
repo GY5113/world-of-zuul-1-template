@@ -464,6 +464,70 @@ git commit -m "feat: back支持逐层回退"
 git push origin master
 ```
 
+### 5.3 随机传送房间
+
+**需求**：增加具有传输功能的房间，玩家进入后被随机传送到另一个房间。
+
+**实现**：采用继承与多态。在 `Room` 中新增 `uponEntry()` 方法，默认返回自身；新建 `TransportRoom` 继承 `Room` 并重写该方法，用 `Random` 从目标房间数组中随机选一个返回。`Game.goRoom()` 中把 `currentRoom = nextRoom` 改为 `currentRoom = nextRoom.uponEntry()`，普通房间行为不变，传送房间自动触发跳转。
+
+| 文件 | 变化 |
+|---|---|
+| `TransportRoom.java` | 新增，继承 `Room`，重写 `uponEntry()` 实现随机传送 |
+| `Room.java` | 新增 `uponEntry()` 默认实现，返回自身 |
+| `Game.java` | 把 office 创建为 `TransportRoom` 并传入候选房间；`goRoom()` 调用 `uponEntry()` |
+
+**关键代码**：
+
+```java
+// Room.java：默认实现，普通房间进入后原地停留
+public Room uponEntry()
+{
+    return this;
+}
+
+// TransportRoom.java：重写，随机跳转
+@Override
+public Room uponEntry()
+{
+    System.out.println("A strange force sweeps you away!");
+    return destinations[random.nextInt(destinations.length)];
+}
+
+// Game.goRoom()：移动时调用，多态决定实际停留的房间
+currentRoom = nextRoom.uponEntry();
+```
+
+**运行示例**：
+
+```
+> go south
+You are in a computing lab.
+Exits: east north
+> go east
+A strange force sweeps you away!
+You are in the campus pub.
+Exits: east
+> look
+You are in the campus pub.
+Exits: east
+Items here:
+  mug - a coffee mug (weight: 2)
+Total weight: 2
+```
+
+**设计说明**：用多态替代 `if (room instanceof TransportRoom)` 的类型判断，符合开闭原则——今后新增其他特殊房间只需继承 `Room` 并重写 `uponEntry()`，`Game.goRoom()` 无需修改。选择 office 作为传送房间，使基线 8 条命令（均不经过 office）输出保持不变。传送目标随机，每次进入结果可能不同。
+
+**问题记录**：初次编写时 `TransportRoom.java` 被误放在 `src\cn\edu\` 目录下，与其声明的包 `cn.edu.whut.sept.zuul` 不匹配，导致 `Room cannot be resolved to a type` 等一系列编译错误。将文件移入正确包目录 `src\cn\edu\whut\sept\zuul\` 后全部消除。这说明 Java 要求源文件的物理路径必须与 `package` 声明一致。
+
+**回归结论**：原有 8 条基线命令输出保持不变；随机传送功能单独验证通过。
+
+### 5.3.1 本阶段Git记录
+
+```bash
+git add -A
+git commit -m "feat: 增加随机传送房间"
+git push origin master
+```
 
 
 

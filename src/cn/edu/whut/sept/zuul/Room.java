@@ -96,6 +96,17 @@ public class Room
     }
 
     /**
+     * 玩家进入本房间后实际停留的房间。
+     * 普通房间返回自身；传送房间重写此方法随机跳转到其他房间。
+     *
+     * @return 玩家最终停留的房间
+     */
+    public Room uponEntry()
+    {
+        return this;
+    }
+
+    /**
      * 向房间中添加一个物件。
      *
      * @param item 待添加的物件

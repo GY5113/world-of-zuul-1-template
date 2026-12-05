@@ -11,6 +11,8 @@ package cn.edu.whut.sept.zuul;
 import java.util.HashMap;
 import java.util.Map;
 
+import cn.edu.whut.sept.zuul.TransportRoom;
+
 public class Game
 {
     private Parser parser;
@@ -44,7 +46,10 @@ public class Game
         theater = new Room("in a lecture theater");
         pub = new Room("in the campus pub");
         lab = new Room("in a computing lab");
-        office = new Room("in the computing admin office");
+        // office 是传送房间，进入后随机跳到 outside/theater/pub/lab 之一
+        office = new TransportRoom("in the computing admin office",
+                new Room[]{outside, theater, pub, lab});
+ 
 
         // initialise room exits
         outside.setExit("east", theater);
@@ -135,7 +140,9 @@ public class Game
         else {
             // 移动前记录上一个房间，供 back 命令回退
             previousRoom = currentRoom;
-            currentRoom = nextRoom;
+                        // 调用 uponEntry()：普通房间返回自身，传送房间随机跳转
+            currentRoom = nextRoom.uponEntry();
+ 
             System.out.println(currentRoom.getLongDescription());
         }
     }

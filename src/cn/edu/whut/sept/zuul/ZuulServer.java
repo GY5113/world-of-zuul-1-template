@@ -25,9 +25,16 @@ public class ZuulServer
     /** 保护共享状态的锁。 */
     private final Object lock = new Object();
 
+    /** 数据库访问层，保存玩家状态与用户设置。 */
+    private GameDatabase database;
+    /** 房间描述到房间对象的映射，用于从数据库恢复玩家所在房间。 */
+    private final Map<String, Room> roomsByDescription = new HashMap<>();
+
     public ZuulServer()
     {
         createRooms();
+        database = new GameDatabase();
+
     }
 
     /**
@@ -58,11 +65,22 @@ public class ZuulServer
         office.addItem(new Item("key", "an office key", 1));
 
         startRoom = outside;
+        // 建立描述到房间的索引，供数据库恢复玩家位置使用
+        roomsByDescription.put(outside.getShortDescription(), outside);
+        roomsByDescription.put(theater.getShortDescription(), theater);
+        roomsByDescription.put(pub.getShortDescription(), pub);
+        roomsByDescription.put(lab.getShortDescription(), lab);
+        roomsByDescription.put(office.getShortDescription(), office);
+
     }
 
     public Object getLock() { return lock; }
     public Room getStartRoom() { return startRoom; }
     public Map<String, Player> getPlayers() { return players; }
+  
+    public GameDatabase getDatabase() { return database; }
+    public Map<String, Room> getRoomsByDescription() { return roomsByDescription; }
+
 
     public static void main(String[] args)
     {

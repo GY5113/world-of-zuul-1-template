@@ -54,11 +54,22 @@ public class ClientHandler implements Runnable
                 if (server.getPlayers().containsKey(name)) {
                     name = name + (int)(Math.random() * 1000);
                 }
-                player = new Player(name, server.getStartRoom());
+                // 先尝试从数据库恢复存档，没有则新建玩家
+                player = server.getDatabase().loadPlayer(
+                        name, server.getStartRoom(), server.getRoomsByDescription());
+                if (player == null) {
+                    player = new Player(name, server.getStartRoom());
+                    send("新玩家已创建。");
+                } else {
+                    send("已从数据库恢复存档。");
+                }
                 server.getPlayers().put(name, player);
+
             }
             send("Welcome, " + name + "! Type 'help' for commands.");
             send(player.getCurrentRoom().getLongDescription());
+            send(player.getItemList());
+
             send(END);
 
             // 命令循环
@@ -76,9 +87,12 @@ public class ClientHandler implements Runnable
         finally {
             if (player != null) {
                 synchronized (server.getLock()) {
+                    // 退出时自动保存玩家状态到数据库
+                    server.getDatabase().savePlayer(player);
                     server.getPlayers().remove(player.getName());
                 }
             }
+
             try { socket.close(); } catch (IOException ignored) { }
             System.out.println("Client left: " + (player == null ? "?" : player.getName()));
         }
@@ -104,7 +118,8 @@ public class ClientHandler implements Runnable
         synchronized (server.getLock()) {
             switch (cmd) {
                 case "help":
-                    return "Commands: help, go <direction>, look, items, take <item>, drop [item], back, who, quit";
+                    return "Commands: help, go <direction>, look, items, take <item>, drop [item], back, who, save, saved, set <key=value>, setting [key], quit";
+
                 case "go":
                     if (arg == null) return "Go where?";
                     Room next = player.getCurrentRoom().getExit(arg);
@@ -139,6 +154,31 @@ public class ClientHandler implements Runnable
                     if (history.isEmpty()) return "You cannot go back.";
                     player.setCurrentRoom(history.pop());
                     return player.getCurrentRoom().getLongDescription();
+                                case "save":
+                    server.getDatabase().savePlayer(player);
+                    return "Game state saved to database.";
+                case "saved":
+                    List<String> saved = server.getDatabase().listPlayers();
+                    if (saved.isEmpty()) return "No saved players.";
+                    StringBuilder sb3 = new StringBuilder("Saved players:");
+                    for (String n : saved) sb3.append("\n  ").append(n);
+                    return sb3.toString();
+                case "set":
+                    if (arg == null || !arg.contains("=")) return "Usage: set key=value";
+                    String[] kv = arg.split("=", 2);
+                    server.getDatabase().saveSetting(kv[0], kv[1]);
+                    return "Setting saved: " + kv[0] + "=" + kv[1];
+                case "setting":
+                    if (arg == null) {
+                        List<String> all = server.getDatabase().listSettings();
+                        if (all.isEmpty()) return "No settings saved.";
+                        StringBuilder sb4 = new StringBuilder("Settings:");
+                        for (String s : all) sb4.append("\n  ").append(s);
+                        return sb4.toString();
+                    }
+                    String v = server.getDatabase().loadSetting(arg);
+                    return v == null ? "No such setting: " + arg : arg + "=" + v;
+
                 case "who":
                     StringBuilder sb = new StringBuilder("Online players:");
                     for (String n : server.getPlayers().keySet()) {

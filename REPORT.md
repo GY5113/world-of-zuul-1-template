@@ -1,7 +1,5 @@
 # 软件工程实训报告
 
->当前阶段：步骤一--样例工程结构分析与基线运行
-
 ## 一.样例工程结构分析
 
 ### 1.1工程概述
@@ -814,6 +812,182 @@ git add -A
 git commit -m "feat: 增加图形用户界面客户端"
 git push origin master
 ```
+
+### 5.7 数据库持久化
+
+**需求**：为游戏增加数据库功能，用于保存游戏状态和用户设置。
+
+**实现**：采用 SQLite + JDBC。新增 `GameDatabase.java` 作为数据访问层，数据库文件为项目根目录的 `zuul.db`，首次运行自动建表。服务端在玩家登录时自动读取存档、退出时自动保存；客户端新增 save / saved / set / setting 四条命令。
+
+**表结构**：
+
+| 表 | 字段 | 用途 |
+|---|---|---|
+| `players` | name(主键), current_room, max_weight | 玩家身份、所在房间与负重上限 |
+| `player_items` | player_name, item_name, item_description, item_weight | 玩家背包物品 |
+| `settings` | key(主键), value | 用户设置 |
+
+**关键代码**：
+
+```java
+// 保存玩家：覆盖基本信息 + 删除旧物品后重写，实现幂等存档
+ps = connection.prepareStatement("DELETE FROM player_items WHERE player_name=?");
+
+// 加载玩家：按描述找回 Room 对象，重建 Player 与背包
+Room room = rooms.get(roomDesc);
+if (room == null) room = startRoom;
+Player player = new Player(name, room);
+player.getItems().add(new Item(...));  // 存档已合法，不再校验负重
+
+// 登录时自动恢复
+player = server.getDatabase().loadPlayer(name, server.getStartRoom(), server.getRoomsByDescription());
+```
+
+**运行示例**：
+
+```
+Welcome, alice! Type 'help' for commands.
+已从数据库恢复存档。
+You are in a lecture theater.
+Exits: west
+Items here:
+  ticket - a lecture ticket (weight: 1)
+Total weight: 1
+You are carrying:
+  ticket - a lecture ticket (weight: 1)
+Total weight: 1 / 5
+> saved
+Saved players:
+  alice
+> set theme=dark
+Setting saved: theme=dark
+> setting
+Settings:
+  theme=dark
+```
+
+**设计说明**：`GameDatabase` 把 SQL 细节封装在内部，服务端只调用 `savePlayer` / `loadPlayer` 等语义化方法。所有数据库访问都放在 `synchronized (server.getLock())` 临界区内，避免多线程并发冲突。玩家位置用房间描述字符串存取，通过 `roomsByDescription` 索引还原为 Room 对象；若房间布局变化导致匹配失败则回退到起点，保证健壮性。运行生成的 `zuul.db` 已加入 `.gitignore`，不纳入版本库。
+
+**回归结论**：单机版 8 条基线命令输出保持不变；网络版登录、多人、共享迷宫功能不受影响；存档恢复、玩家列表、用户设置读写均验证通过。
+
+## 六.单元测试
+
+### 6.1 测试目标与方案
+
+根据 README 任务 5 的要求，针对功能改进和扩充编写单元测试。由于本项目是纯源码工程，没有 Maven / Gradle 构建工具，因此采用**零依赖的纯 Java 测试类**，不引入 JUnit，避免改变现有工程结构。
+
+测试文件：
+
+```text
+src/cn/edu/whut/sept/zuul/ZuulTest.java
+```
+
+测试入口为 `main()` 方法，内部自定义 `check()`、`eq()`、`isNull()`、`notNull()`、`isTrue()`、`isFalse()` 六类断言，并统计通过数、失败数。测试范围覆盖正常路径、异常路径和边界条件。
+
+### 6.2 为可测试性所做的调整
+
+为了让测试能够注入模拟输入和独立数据库，向两个已有类增加了重载构造方法；原有构造方法和外部行为保持不变。
+
+| 文件 | 调整 | 目的 |
+|---|---|---|
+| `Parser.java` | 新增 `Parser(Scanner reader)` | 测试时传入字符串扫描器，不读取标准输入 |
+| `GameDatabase.java` | 新增 `GameDatabase(String url)` | 测试时传入 `jdbc:sqlite::memory:`，使用内存数据库，不污染 `zuul.db` |
+
+关键代码：
+
+```java
+// Parser.java
+public Parser(Scanner reader)
+{
+    commands = new CommandWords();
+    this.reader = reader;
+}
+
+// GameDatabase.java
+public GameDatabase(String url)
+{
+    try {
+        connection = DriverManager.getConnection(url);
+        createTables();
+    }
+    catch (SQLException e) {
+        throw new RuntimeException("数据库初始化失败：" + e.getMessage(), e);
+    }
+}
+```
+
+### 6.3 测试覆盖设计
+
+| 被测类 | 断言数 | 覆盖重点 |
+|---|---:|---|
+| `Command` | 11 | 合法命令、无参命令、未知命令、全空命令，`isUnknown()` 与 `hasSecondWord()` |
+| `CommandWords` | 22 | 9 个合法命令、非法命令、大小写、空字符串、`null`、`showAll()` 输出 |
+| `Item` | 6 | 名称、描述、重量、`toString()`，以及零重量和大重量物品 |
+| `Room` | 22 | 出口设置与覆盖、不存在的方向、长描述、`uponEntry()`、物品增删改查与总重量 |
+| `Player` | 23 | 姓名、当前房间、背包、负重上限、超重拒绝、边界重量 5、上限增减 |
+| `Parser` | 9 | 正常解析、单词命令、未知命令、空行、多词截断、大小写敏感 |
+| `TransportRoom` | 3 | 继承房间描述、50 次随机传送目标验证、单目标边界 |
+| `Game` | 26 | `quit`、`go`、`back`、`take`、`drop`、`eat`、`look`、`items`、`help`，以及缺参、无门、无历史、无物品、超重等异常路径 |
+| `GameDatabase` | 18 | 玩家存档 CRUD、背包恢复、覆盖保存、未知房间回退、设置读写与空结果 |
+| **合计** | **140** | 覆盖正常路径、异常路径与边界条件 |
+
+测试实现中使用了以下技术：
+
+1. **输出捕获**：通过替换 `System.out` 为 `ByteArrayOutputStream`，验证命令行输出内容，并在 `finally` 中恢复原输出流。
+2. **反射读取私有字段**：用 `Field.setAccessible(true)` 读取 `Game.currentRoom` 和 `Game.player`，验证状态变化而不破坏封装。
+3. **内存数据库**：使用 `jdbc:sqlite::memory:`，保证数据库测试独立、可重复，不影响真实存档。
+4. **随机逻辑重复验证**：对传送房间连续执行 50 次 `uponEntry()`，确认每次结果都落在目标房间集合内。
+
+### 6.4 编译与运行
+
+在项目根目录执行：
+
+```powershell
+javac -encoding UTF-8 -cp "lib/sqlite-jdbc-3.45.3.0.jar;lib/slf4j-api.jar" -d out src/cn/edu/whut/sept/zuul/*.java
+```
+
+运行测试：
+
+```powershell
+java -cp "out;lib/sqlite-jdbc-3.45.3.0.jar;lib/slf4j-api.jar" cn.edu.whut.sept.zuul.ZuulTest
+```
+
+### 6.5 运行结果
+
+测试逐组输出 `PASS` 信息，最终结果如下：
+
+```text
+########## 测试结果 ##########
+通过: 140 / 140
+失败: 0
+结论: 全部用例通过
+```
+
+运行数据库测试时会出现如下 SLF4J 提示：
+
+```text
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+```
+
+该信息来自 `sqlite-jdbc` 的传递依赖 `slf4j-api`：项目只提供了日志 API，没有提供具体日志实现，因此 SLF4J 使用空实现。它只是警告，不影响 JDBC 连接和测试结果。
+
+### 6.6 问题记录与结论
+
+首次编译时出现 `The constructor Parser(Scanner) is undefined` 和 `The constructor GameDatabase(String) is undefined` 错误，原因是测试代码使用了带参数构造方法，但项目源码中尚未同步加入这两个重载。补入后编译和运行均正常。
+
+结论：140 个断言全部通过，覆盖了已实现功能改进与扩充的正常路径、异常路径和边界条件。测试过程中没有改变原有功能行为，单机版 8 条基线命令、网络版、GUI 版和数据库功能均未受到影响。
+
+### 6.7 本阶段 Git 记录
+
+```bash
+git add -A
+git commit -m "test: 添加覆盖正常与异常路径的综合单元测试"
+git push origin master
+```
+
+
 
 
 

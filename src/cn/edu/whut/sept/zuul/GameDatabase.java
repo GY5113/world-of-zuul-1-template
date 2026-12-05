@@ -19,7 +19,8 @@ public class GameDatabase
     /** 数据库连接，整个服务器生命周期内复用。 */
     private final Connection connection;
 
-    /** 打开数据库连接并创建所需的表。 */
+    
+    /** 使用项目默认 SQLite 数据库创建数据库对象。 */
     public GameDatabase()
     {
         try {
@@ -30,6 +31,23 @@ public class GameDatabase
             throw new RuntimeException("数据库初始化失败：" + e.getMessage(), e);
         }
     }
+
+    /**
+     * 使用指定 JDBC URL 创建数据库对象，供单元测试使用内存数据库。
+     *
+     * @param url JDBC 连接地址
+     */
+    public GameDatabase(String url)
+    {
+        try {
+            connection = DriverManager.getConnection(url);
+            createTables();
+        }
+        catch (SQLException e) {
+            throw new RuntimeException("数据库初始化失败：" + e.getMessage(), e);
+        }
+    }
+
 
     /** 创建 players、player_items、settings 三张表（若不存在）。 */
     private void createTables() throws SQLException

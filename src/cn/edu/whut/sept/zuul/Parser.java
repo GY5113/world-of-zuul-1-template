@@ -27,6 +27,17 @@ public class Parser
         commands = new CommandWords();
         reader = new Scanner(System.in);
     }
+        /**
+     * 创建使用指定输入源的解析器，供单元测试注入模拟输入。
+     *
+     * @param reader 指定的输入扫描器
+     */
+    public Parser(Scanner reader)
+    {
+        commands = new CommandWords();
+        this.reader = reader;
+    }
+
 
      /**
      * 读取并解析用户输入的一行命令。

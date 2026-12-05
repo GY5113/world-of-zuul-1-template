@@ -1,12 +1,7 @@
 /**
  * 该类是“World-of-Zuul”应用程序的主类。
  * 《World of Zuul》是一款简单的文本冒险游戏。用户可以在一些房间组成的迷宫中探险。
- * 你们可以通过扩展该游戏的功能使它更有趣!.
- *
  * 如果想开始执行这个游戏，用户需要创建Game类的一个实例并调用“play”方法。
- *
- * Game类的实例将创建并初始化所有其他类:它创建所有房间，并将它们连接成迷宫；它创建解析器
- * 接收用户输入，并将用户输入转换成命令后开始运行游戏。
  *
  * @author  Michael Kölling and David J. Barnes
  * @version 1.0
@@ -22,10 +17,9 @@ public class Game
     private Room currentRoom;
     /** 命令词到命令动作对象的注册表。 */
     private Map<String, CommandAction> actions;
+    /** 玩家进入当前房间之前所在的房间，用于 back 命令。 */
+    private Room previousRoom;
 
-    /**
-     * 创建游戏并初始化内部数据、解析器与命令注册表.
-     */
     public Game()
     {
         createRooms();
@@ -35,7 +29,7 @@ public class Game
         actions.put("go", new GoAction());
         actions.put("quit", new QuitAction());
         actions.put("look", new LookAction());
-
+        actions.put("back", new BackAction());
     }
 
     /**
@@ -56,36 +50,25 @@ public class Game
         outside.setExit("east", theater);
         outside.setExit("south", lab);
         outside.setExit("west", pub);
-
         theater.setExit("west", outside);
-
         pub.setExit("east", outside);
-
         lab.setExit("north", outside);
         lab.setExit("east", office);
-
         office.setExit("west", lab);
 
         currentRoom = outside;  // start game outside
-        // place some items in rooms
+
+        // 为每个房间放置物品
         outside.addItem(new Item("map", "a folded campus map", 1));
         theater.addItem(new Item("ticket", "a lecture ticket", 1));
         pub.addItem(new Item("mug", "a coffee mug", 2));
         lab.addItem(new Item("laptop", "a heavy laptop", 6));
         office.addItem(new Item("key", "an office key", 1));
-
     }
 
-    /**
-     *  游戏主控循环，直到用户输入退出命令后结束整个程序.
-     */
     public void play()
     {
         printWelcome();
-
-        // Enter the main command loop.  Here we repeatedly read commands and
-        // execute them until the game is over.
-
         boolean finished = false;
         while (! finished) {
             Command command = parser.getCommand();
@@ -94,9 +77,6 @@ public class Game
         System.out.println("Thank you for playing.  Good bye.");
     }
 
-    /**
-     * 向用户输出欢迎信息.
-     */
     private void printWelcome()
     {
         System.out.println();
@@ -109,8 +89,6 @@ public class Game
 
     /**
      * 执行用户输入的游戏指令：先识别未知命令，再从注册表查找动作并执行.
-     * @param command 待处理的游戏指令，由解析器从用户输入内容生成.
-     * @return 如果执行的是游戏结束指令，则返回true，否则返回false.
      */
     private boolean processCommand(Command command)
     {
@@ -118,21 +96,13 @@ public class Game
             System.out.println("I don't know what you mean...");
             return false;
         }
-
         CommandAction action = actions.get(command.getCommandWord());
         if(action == null) {
-            // Parser 已校验命令词，理论上不会走到这里
             return false;
         }
         return action.execute(this, command);
     }
 
-    // implementations of user commands:
-
-    /**
-     * 执行help指令，在终端打印游戏帮助信息.
-     * 此处会输出游戏中用户可以输入的命令列表
-     */
     void printHelp()
     {
         System.out.println("You are lost. You are alone. You wander");
@@ -151,38 +121,41 @@ public class Game
         System.out.println(currentRoom.getItemList());
     }
 
-    /**
-     * 执行go指令，向房间的指定方向出口移动，如果该出口连接了另一个房间，则会进入该房间，
-     * 否则打印输出错误提示信息.
-     * @param command 携带方向参数的 go 命令
-     */
     void goRoom(Command command)
     {
         if(!command.hasSecondWord()) {
-            // if there is no second word, we don't know where to go...
             System.out.println("Go where?");
             return;
         }
-
         String direction = command.getSecondWord();
-
-        // Try to leave current room.
         Room nextRoom = currentRoom.getExit(direction);
-
         if (nextRoom == null) {
             System.out.println("There is no door!");
         }
         else {
+            // 移动前记录上一个房间，供 back 命令回退
+            previousRoom = currentRoom;
             currentRoom = nextRoom;
             System.out.println(currentRoom.getLongDescription());
         }
     }
 
     /**
-     * 执行Quit指令，用户退出游戏。如果用户在命令中输入了其他参数，则进一步询问用户是否真的退出.
-     * @param command 可能带有第二个词的 quit 命令
-     * @return 如果游戏需要退出则返回true，否则返回false.
+     * 执行 back 命令，把玩家带回上一个房间。
+     * 本版本只支持回退一步：回到上一个房间后清除记录，不能连续回退。
      */
+    void goBack()
+    {
+        if(previousRoom == null) {
+            System.out.println("You cannot go back.");
+            return;
+        }
+        currentRoom = previousRoom;
+        // 一步回退后清空记录，避免反复来回跳
+        previousRoom = null;
+        System.out.println(currentRoom.getLongDescription());
+    }
+
     boolean quit(Command command)
     {
         if(command.hasSecondWord()) {
@@ -190,7 +163,7 @@ public class Game
             return false;
         }
         else {
-            return true;  // signal that we want to quit
+            return true;
         }
     }
 }

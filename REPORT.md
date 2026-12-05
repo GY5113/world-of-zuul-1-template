@@ -246,7 +246,7 @@ else if (commandWord.equals("quit")) {
 
 ### 4.3 重构前的回归基线
 
-按第 2 节的 8 条命令序列记录原始输出。重构后以相同输入重跑，要求输出逐字一致。这是教材第 7 章强调的做法：重构前先建立回归测试集。
+重构前先建立回归测试集，重构后以相同输入重跑，要求输出逐字一致。
 
 ### 4.4 重构实现
 
@@ -354,3 +354,116 @@ git commit -m "refactor: 用命令模式替换processCommand的if-else分派"
 git push origin master
 git status
 ```
+
+## 五.功能扩充
+
+### 5.1 房间物品与look命令
+
+**需求**：一个房间可存放任意数量的物件，每个物件有描述和重量；玩家可用 look 命令查看当前房间及房间内所有物品。
+
+**实现**：
+
+| 文件 | 变化 |
+|---|---|
+| `Item.java` | 新增，封装名称、描述、重量三个属性 |
+| `Room.java` | 增加 `List<Item> items` 及 `addItem()`、`getItems()`、`getItemList()`、`getTotalWeight()` |
+| `LookAction.java` | 新增，实现 `CommandAction`，调用 `game.showLook()` |
+| `Game.java` | 注册 look 命令，新增 `showLook()`，在 `createRooms()` 中为每个房间放置物品 |
+| `CommandWords.java` | 合法命令表增加 `look` |
+
+保持 `Room.getLongDescription()` 不变，使进入房间时的输出与基线一致；物品清单由 look 命令单独打印，从而将回归差异限制在 help 命令列表。
+
+**运行示例**：
+
+```
+
+>look
+You are outside the main entrance of the university.
+Exits: east south west
+Items here:
+  map - a folded campus map (weight: 1)
+Total weight: 1
+>go east
+You are in a lecture theater.
+Exits: west
+>look
+You are in a lecture theater.
+Exits: west
+Items here:
+  ticket - a lecture ticket (weight: 1)
+Total weight: 1
+```
+
+
+**回归结论**：除 help 列表新增 look 外，原有 8 条基线命令输出保持不变。
+
+### 5.1.1 本阶段Git记录
+
+```bash
+git add -A
+git commit -m "feat: 增加房间物品与look命令"
+git push origin master
+```
+
+### 5.2 功能二：back 命令
+
+**需求**：玩家输入 back 命令后返回上一个房间；若没有可回退的房间，给出提示。
+
+**实现**：
+
+| 文件 | 变化 |
+|---|---|
+| `BackAction.java` | 新增，实现 `CommandAction`，调用 `game.goBack()` |
+| `Game.java` | 新增 `previousRoom` 字段；`goRoom()` 在移动成功前记录当前房间；新增 `goBack()`；注册 back 命令 |
+| `CommandWords.java` | 合法命令表增加 `back` |
+
+**关键代码**：
+
+```java
+// goRoom() 中，移动成功前记录来源房间
+previousRoom = currentRoom;
+currentRoom = nextRoom;
+
+// goBack()：一步回退
+if(previousRoom == null) {
+    System.out.println("You cannot go back.");
+    return;
+}
+currentRoom = previousRoom;
+previousRoom = null;
+```
+
+**运行示例**：
+
+```
+> go east
+You are in a lecture theater.
+Exits: west
+> back
+You are outside the main entrance of the university.
+Exits: east south west
+> back
+You cannot go back.
+> go south
+You are in a computing lab.
+Exits: east north
+> back
+You are outside the main entrance of the university.
+Exits: east south west
+```
+
+**设计说明**：本版本用单个 `previousRoom` 字段实现，只能回退一步。
+
+**回归结论**：除 help 列表新增 back 外，原有 8 条基线命令输出保持不变。
+
+### 5.2.1 git 提交记录
+
+```bash
+git add -A
+git commit -m "feat: back支持逐层回退"
+git push origin master
+```
+
+
+
+

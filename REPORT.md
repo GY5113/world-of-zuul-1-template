@@ -724,6 +724,97 @@ git commit -m "feat: 实现网络多人模式"
 git push origin master
 ```
 
+### 5.6 图形化用户界面
+
+**需求**：为网络版游戏增加图形化用户界面，用户可以通过图形化界面执行游戏功能。
+
+**实现**：新建独立的 Swing 客户端 `ZuulGui.java`，复用功能六的服务端与 `<<END>>` 通信协议，不改动任何已有文件。
+
+| 文件 | 变化 |
+|---|---|
+| `ZuulGui.java` | 新增，Swing 图形界面客户端：登录对话框、只读输出区、命令输入框与发送按钮、12 个快捷命令按钮 |
+
+**界面组成**：
+
+- 输出区：`JTextArea` 只读、自动换行、带滚动条，显示服务器响应，追加后自动滚到底部。
+- 输入区：`JTextField` + 发送按钮，回车也可发送。
+- 快捷按钮：`go north`、`go east`、`go south`、`go west`、`look`、`items`、`take map`、`drop`、`back`、`who`、`help`、`quit`。
+
+**关键代码**：
+
+```java
+// 网络连接与登录放在独立线程，避免阻塞界面
+new Thread(() -> {
+    socket = new Socket(host, ZuulServer.PORT);
+    in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+    out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
+    readResponse();          // 读掉服务器的姓名提示，保持协议对齐
+    send(name);              // 发送用户名登录
+    append(readResponse());  // 显示欢迎信息与初始房间
+    running = true;
+    setConnected(true);
+    readLoop();
+}, "zuul-gui-network").start();
+
+// 网络线程更新界面必须切回事件派发线程（EDT）
+private void append(String text)
+{
+    SwingUtilities.invokeLater(() -> {
+        output.append(text);
+        output.setCaretPosition(output.getDocument().getLength());
+    });
+}
+
+// 读到 Goodbye! 说明服务器已确认退出，关闭窗口
+if (response.contains("Goodbye!")) {
+    running = false;
+    SwingUtilities.invokeLater(() -> {
+        JOptionPane.showMessageDialog(this, "游戏结束，感谢游玩！");
+        dispose();
+    });
+}
+```
+
+**运行示例**：启动 `ZuulServer` 后运行 `ZuulGui`，输入用户名登录，点击 `go east`、`look`、`who`、`quit` 按钮，界面实际效果如下。
+
+![图 5-1 图形界面客户端运行截图](images/gui-client.png)
+
+图 5-1　图形界面客户端运行截图。输出区显示命令回显与服务器响应，底部为 12 个快捷命令按钮；`quit` 后弹出"游戏结束，感谢游玩！"提示。
+
+截图中输出区对应的文字内容：
+
+```
+You are outside the main entrance of the university.
+Exits: east south west
+已连接服务器，可以开始游戏。
+> go east
+You are in a lecture theater.
+Exits: west
+> look
+You are in a lecture theater.
+Exits: west
+There are no items here.
+> who
+Online players:
+  wd - in a lecture theater
+> quit
+Goodbye!
+```
+
+**多人特性验证**：截图中 `who` 命令列出了另一个在线玩家 `wd`，且 `wd` 与当前玩家同在 lecture theater。由于 `wd` 已先取走该房间的 ticket，当前玩家 `look` 显示 `There are no items here.`——这与功能六的结论一致：房间物品由所有客户端共享，玩家背包各自独立。该截图同时证明了 GUI 客户端已正确接入多人网络模式。
+
+**设计说明**：GUI 作为"第三种交互外壳"接入同一套领域模型——单机版用 `System.out` 直接打印，命令行网络版把响应打印到控制台，GUI 版把响应渲染到文本区。三者共享 `Room`、`Item`、`Player` 等模型类与网络协议，互不干扰。登录阶段必须先读掉服务器的姓名提示再发用户名，否则协议错位；网络线程不能直接在 `JTextArea` 上追加文本，必须通过 `SwingUtilities.invokeLater` 切回 EDT，否则会出现界面假死或并发异常。
+
+**回归结论**：单机版 8 条基线命令输出保持不变；命令行版 `ZuulClient` 不受影响；GUI 版登录、命令按钮、文字输入、多窗口 `who` 均验证通过。
+
+### 5.6.1 本阶段Git记录
+
+```bash
+git add -A
+git commit -m "feat: 增加图形用户界面客户端"
+git push origin master
+```
+
 
 
 
